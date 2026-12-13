@@ -361,9 +361,9 @@ fun ActiveWorkoutScreen(
                             selectedSetInfo = SelectedSetInfo(
                                 exerciseId = exercise.id,
                                 setIndex = setIndex,
+                                setNumber = sets.take(setIndex + 1).count { it.isWarmup == set.isWarmup },
                                 set = set,
-                                exerciseName = exercise.displayName(),
-                                targetReps = set.repsCompleted
+                                exerciseName = exercise.displayName()
                             )
                         },
                         onWeightChangedForAll = { newWeight ->
@@ -439,17 +439,16 @@ fun ActiveWorkoutScreen(
         selectedSetInfo?.let { info ->
             SetCompletionModal(
                 info = info,
-                onComplete = { status, reps ->
-                    val updatedSet = info.set.copy(
-                        status = status,
-                        repsCompleted = reps
-                    )
+                onComplete = { updatedSet ->
                     workoutState.updateSet(info.exerciseId, info.setIndex, updatedSet)
                     scope.launch { sessionDao.updateSet(updatedSet) }
                     ActiveWorkoutStore.applyExternalSetUpdate(updatedSet)
 
-                    // Auto-start rest timer
-                    sessionId?.let { RestTimerService.start(context, 90, it) }
+                    if (info.set.status == SetStatus.PENDING) {
+                        sessionId?.let { RestTimerService.start(context, 90, it) }
+                    } else {
+                        pushWatchContext()
+                    }
 
                     selectedSetInfo = null
                 },
