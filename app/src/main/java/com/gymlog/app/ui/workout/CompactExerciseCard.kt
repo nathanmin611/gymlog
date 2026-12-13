@@ -2,8 +2,6 @@ package com.gymlog.app.ui.workout
 
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.CardDefaults
 import com.gymlog.app.ui.common.LocalWeightDisplay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
