@@ -1,5 +1,6 @@
 package com.gymlog.app.watch
 
+import com.gymlog.app.ui.common.savedWeightUnit
 import com.gymlog.app.data.GymLogDatabase
 import com.gymlog.app.data.SetStatus
 import com.gymlog.app.data.WorkoutSessionDao
@@ -55,7 +56,7 @@ class GymLogPebbleListenerService : BasePebbleListenerService() {
         }
         PebbleBridge.pushContext(
             applicationContext,
-            ActiveWorkoutStore.state.value?.watchContext(),
+            ActiveWorkoutStore.state.value?.watchContext(applicationContext.savedWeightUnit()),
             WatchProtocol.REST_SECONDS,
             running = true,
         )
@@ -90,7 +91,7 @@ class GymLogPebbleListenerService : BasePebbleListenerService() {
         val timer = RestTimerService.timerState.value
         PebbleBridge.pushContext(
             applicationContext,
-            ActiveWorkoutStore.state.value?.watchContext(),
+            ActiveWorkoutStore.state.value?.watchContext(applicationContext.savedWeightUnit()),
             if (timer.isRunning) timer.remainingSeconds else 0,
             running = timer.isRunning,
         )

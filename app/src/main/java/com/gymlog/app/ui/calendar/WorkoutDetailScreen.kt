@@ -1,5 +1,6 @@
 package com.gymlog.app.ui.calendar
 
+import com.gymlog.app.ui.common.LocalWeightDisplay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -195,14 +196,14 @@ fun WorkoutDetailScreen(
 
             // Exercise cards
             items(exerciseGroups) { (exercise, sets) ->
-                ExerciseDetailCard(exercise = exercise, sets = sets)
+                ExerciseDetailCard(exercise, sets, exercise.id in currentSession.skippedExerciseIds)
             }
         }
     }
 }
 
 @Composable
-private fun ExerciseDetailCard(exercise: Exercise, sets: List<ExerciseSet>) {
+private fun ExerciseDetailCard(exercise: Exercise, sets: List<ExerciseSet>, skipped: Boolean) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
@@ -210,6 +211,10 @@ private fun ExerciseDetailCard(exercise: Exercise, sets: List<ExerciseSet>) {
                 style = MaterialTheme.typography.titleMedium
             )
             Spacer(modifier = Modifier.height(8.dp))
+
+            if (skipped) {
+                Text("Skipped", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
 
             // Column headers
             if (exercise.type == ExerciseType.WEIGHT) {
@@ -312,6 +317,7 @@ private fun ExerciseDetailCard(exercise: Exercise, sets: List<ExerciseSet>) {
 
 @Composable
 private fun WeightSetDetailRow(set: ExerciseSet) {
+    val unit = LocalWeightDisplay.current.unit
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -319,12 +325,12 @@ private fun WeightSetDetailRow(set: ExerciseSet) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            "${set.setNumber}",
+            if (set.isWarmup) "W" else "${set.setNumber}",
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.width(28.dp)
         )
         Text(
-            "${set.weightKg ?: "-"} kg",
+            set.weightKg?.let(unit::display) ?: "—",
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f)
         )

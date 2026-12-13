@@ -1,5 +1,6 @@
 package com.gymlog.app.ui.exercises
 
+import com.gymlog.app.ui.common.LocalWeightDisplay
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -198,9 +199,14 @@ private fun ExerciseDialog(
     var fixedValueText by remember { mutableStateOf(initialFixedValueText) }
     var distanceDisplayKm by remember { mutableStateOf(existing?.distanceDisplayKm ?: true) }
     var levelText by remember { mutableStateOf(existing?.level?.toString() ?: "") }
-    var incrementText by remember { mutableStateOf(existing?.weightIncrementKg?.toString() ?: "2.5") }
+    val unit = LocalWeightDisplay.current.unit
+    val originalIncrement = existing?.weightIncrementKg ?: 2.5
+    var incrementText by remember(unit, originalIncrement) {
+        mutableStateOf(unit.input(originalIncrement))
+    }
 
-    fun parsedIncrement(): Double? = incrementText.toDoubleOrNull()?.takeIf { it > 0 }
+    fun parsedIncrement(): Double? = (originalIncrement.takeIf { unit.input(it) == incrementText } ?: unit.parse(incrementText))
+        ?.takeIf { it > 0 }
 
     fun buildExercise(): Exercise {
         val id = existing?.id ?: 0L
@@ -265,7 +271,7 @@ private fun ExerciseDialog(
                     OutlinedTextField(
                         value = incrementText,
                         onValueChange = { incrementText = it },
-                        label = { Text("Increment (kg)") },
+                        label = { Text("Increment (${unit.label})") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         isError = parsedIncrement() == null,

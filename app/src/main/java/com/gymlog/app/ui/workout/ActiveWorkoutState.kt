@@ -49,6 +49,18 @@ class ActiveWorkoutState {
         }
     }
 
+    fun reorderExercises(ids: List<Long>) {
+        val exercisesById = exerciseList.associateBy { it.id }
+        val reordered = ids.mapNotNull(exercisesById::get)
+        exerciseList.clear()
+        exerciseList.addAll(reordered)
+    }
+
+    fun removeSet(set: ExerciseSet) {
+        setsByExercise[set.exerciseId]?.removeAll { it.id == set.id }
+        version++
+    }
+
     fun addSet(exerciseId: Long, set: ExerciseSet) {
         setsByExercise[exerciseId]?.let { sets ->
             sets.add(set)

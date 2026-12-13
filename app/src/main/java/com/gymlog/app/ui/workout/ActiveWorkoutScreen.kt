@@ -1,5 +1,10 @@
 package com.gymlog.app.ui.workout
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.FilterChip
+import com.gymlog.app.data.encodeExerciseIds
+import com.gymlog.app.ui.common.WeightUnit
+import com.gymlog.app.ui.common.LocalWeightDisplay
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -63,6 +68,7 @@ fun ActiveWorkoutScreen(
     onFinish: () -> Unit,
     onDelete: () -> Unit = onFinish
 ) {
+    val weightDisplay = LocalWeightDisplay.current
     val context = LocalContext.current
     val db = remember { GymLogDatabase.getDatabase(context) }
     val sessionDao = db.workoutSessionDao()
@@ -75,6 +81,8 @@ fun ActiveWorkoutScreen(
     var isLoading by remember { mutableStateOf(true) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showFinishDialog by remember { mutableStateOf(false) }
+    var setToDelete by remember { mutableStateOf<ExerciseSet?>(null) }
+    var editingWorkout by remember { mutableStateOf(false) }
 
     // Rest timer state from service
     val timerState by RestTimerService.timerState.collectAsState()
@@ -89,7 +97,28 @@ fun ActiveWorkoutScreen(
     fun pushWatchContext() {
         val timer = RestTimerService.timerState.value
         val duration = if (timer.isRunning) timer.remainingSeconds else 0
-        PebbleBridge.pushContext(context, ActiveWorkoutStore.state.value?.watchContext(), duration, timer.isRunning)
+        PebbleBridge.pushContext(context, ActiveWorkoutStore.state.value?.watchContext(weightDisplay.unit), duration, timer.isRunning)
+    }
+
+    fun editWorkout(edit: suspend (Long) -> Unit) {
+        val id = sessionId ?: return
+        if (editingWorkout) return
+        editingWorkout = true
+        scope.launch {
+            try {
+                edit(id)
+                ActiveWorkoutStore.load(sessionDao, exerciseDao, id)
+                pushWatchContext()
+            } finally {
+                editingWorkout = false
+            }
+        }
+    }
+
+    suspend fun removeLatestSet(id: Long, set: ExerciseSet) {
+        sessionDao.updateExerciseOrder(id, workoutState.exercises.map { it.id }.encodeExerciseIds())
+        sessionDao.deleteSet(set.id)
+        workoutState.removeSet(set)
     }
 
     // Modal state
@@ -136,7 +165,6 @@ fun ActiveWorkoutScreen(
             }
 
             // Create new session from workout
-            val workout = workoutDao.getById(workoutId) ?: return@LaunchedEffect
             val workoutExercises = workoutDao.getExercisesForWorkout(workoutId)
 
             val newSessionId = sessionDao.insert(
@@ -157,7 +185,7 @@ fun ActiveWorkoutScreen(
                 val suggestedWeight: Double? = if (exercise.type == ExerciseType.WEIGHT) {
                     val lastSession = sessionDao.getLastSessionForExercise(te.exerciseId)
                     if (lastSession != null) {
-                        val prevSets = sessionDao.getSetsForExercise(lastSession.id, te.exerciseId)
+                        val prevSets = sessionDao.getSetsForExercise(lastSession.id, te.exerciseId).filterNot { it.isWarmup }
                         suggestWeight(prevSets, lastSession.date, incrementKg = exercise.weightIncrementKg) ?: te.targetWeightKg
                     } else {
                         te.targetWeightKg
@@ -222,11 +250,31 @@ fun ActiveWorkoutScreen(
             ActiveWorkoutStore.load(sessionDao, exerciseDao, it)
             val running = timerState.isRunning
             val duration = if (running) timerState.remainingSeconds else 0
-            PebbleBridge.pushContext(context, ActiveWorkoutStore.state.value?.watchContext(), duration, running)
+            PebbleBridge.pushContext(context, ActiveWorkoutStore.state.value?.watchContext(weightDisplay.unit), duration, running)
         }
     }
     LaunchedEffect(activeStore) {
         activeStore?.let { workoutState.syncFrom(it.orderedSets) }
+    }
+    LaunchedEffect(activeStore?.orderedSets?.map { it.id }, activeStore?.session?.skippedExercises, weightDisplay.unit) {
+        if (sessionId != null) pushWatchContext()
+    }
+
+    setToDelete?.let { set ->
+        AlertDialog(
+            onDismissRequest = { setToDelete = null },
+            title = { Text("Delete latest set?") },
+            text = { Text("This will remove the logged weight and reps for this set.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    setToDelete = null
+                    editWorkout { id -> removeLatestSet(id, set) }
+                }) { Text("Delete set") }
+            },
+            dismissButton = {
+                TextButton(onClick = { setToDelete = null }) { Text("Cancel") }
+            }
+        )
     }
     LaunchedEffect(timerState.isRunning, timerState.endTimeMs) {
         if (sessionId == null) return@LaunchedEffect
@@ -292,8 +340,17 @@ fun ActiveWorkoutScreen(
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("Active Workout") },
+                    title = { Text("Workout") },
                     actions = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            WeightUnit.entries.forEach { unit ->
+                                FilterChip(
+                                    selected = weightDisplay.unit == unit,
+                                    onClick = { weightDisplay.select(unit) },
+                                    label = { Text(if (unit == WeightUnit.POUNDS) "lbs" else "Plates") }
+                                )
+                            }
+                        }
                         IconButton(onClick = { showDeleteDialog = true }) {
                             Icon(Icons.Default.Delete, contentDescription = "Delete workout")
                         }
@@ -323,7 +380,7 @@ fun ActiveWorkoutScreen(
                                 .fillMaxWidth()
                                 .navigationBarsPadding()
                                 .padding(16.dp),
-                            enabled = sessionId != null
+                            enabled = sessionId != null && !editingWorkout
                         ) {
                             Text("Finish Workout")
                         }
@@ -348,15 +405,58 @@ fun ActiveWorkoutScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (weightDisplay.unit == WeightUnit.PLATES) {
+                    item { Text("1 plate = 45 lb · total load") }
+                }
                 items(
                     items = workoutState.exercises,
                     key = { it.id }
                 ) { exercise ->
                     val sets = workoutState.getExerciseSets(exercise.id)
                         ?: return@items
+                    val order = workoutState.exercises.map { it.id }
+                    val position = order.indexOf(exercise.id)
+                    val skippedIds = activeStore?.session?.skippedExerciseIds.orEmpty()
+
+                    fun moveExercise(offset: Int) {
+                        val destination = position + offset
+                        if (destination !in order.indices) return
+                        val reordered = order.toMutableList().apply {
+                            add(destination, removeAt(position))
+                        }
+                        editWorkout { id ->
+                            sessionDao.updateExerciseOrder(id, reordered.encodeExerciseIds())
+                            workoutState.reorderExercises(reordered)
+                        }
+                    }
+
                     CompactExerciseCard(
                         exercise = exercise,
                         sets = sets,
+                        skipped = exercise.id in skippedIds,
+                        onToggleSkip = {
+                            val updated = if (exercise.id in skippedIds) {
+                                skippedIds - exercise.id
+                            } else {
+                                skippedIds + exercise.id
+                            }
+                            editWorkout { id ->
+                                sessionDao.updateSkippedExercises(id, updated.encodeExerciseIds())
+                            }
+                        },
+                        onMoveUp = if (position > 0) ({ moveExercise(-1) }) else null,
+                        onMoveDown = if (position < order.lastIndex) ({ moveExercise(1) }) else null,
+                        onRemoveLatest = { isWarmup ->
+                            if (sets.size > 1) {
+                                sets.lastOrNull { it.isWarmup == isWarmup }?.let { latest ->
+                                    if (latest.status == SetStatus.PENDING) {
+                                        editWorkout { id -> removeLatestSet(id, latest) }
+                                    } else {
+                                        setToDelete = latest
+                                    }
+                                }
+                            }
+                        },
                         onSetTapped = { setIndex, set ->
                             selectedSetInfo = SelectedSetInfo(
                                 exerciseId = exercise.id,
@@ -366,16 +466,15 @@ fun ActiveWorkoutScreen(
                                 exerciseName = exercise.displayName()
                             )
                         },
-                        onWeightChangedForAll = { newWeight ->
-                            val currentSets = workoutState.getExerciseSets(exercise.id) ?: return@CompactExerciseCard
-                            scope.launch {
-                                val workingIndices = currentSets.indices.filter { !currentSets[it].isWarmup }
-                                val workingSets = workingIndices.map { currentSets[it] }
-                                ActiveWorkoutStore.applyWeightToSets(sessionDao, workingSets, newWeight)
-                                    .forEachIndexed { index, updated ->
-                                        workoutState.updateSet(exercise.id, workingIndices[index], updated)
+                        onWeightChangedForAll = { change ->
+                            editWorkout {
+                                workoutState.getExerciseSetsCopy(exercise.id).forEachIndexed { index, set ->
+                                    if (!set.isWarmup) {
+                                        val updated = set.copy(weightKg = ((set.weightKg ?: 0.0) + change).coerceAtLeast(0.0))
+                                        sessionDao.updateSet(updated)
+                                        workoutState.updateSet(exercise.id, index, updated)
                                     }
-                                pushWatchContext()
+                                }
                             }
                         },
                         onSetUpdated = { setIndex, updatedSet ->
@@ -390,23 +489,23 @@ fun ActiveWorkoutScreen(
                             }
                         },
                         onAddSet = { isWarmup ->
-                            scope.launch {
+                            editWorkout { id ->
                                 val currentSets = workoutState.getExerciseSetsCopy(exercise.id)
                                 val lastSet = currentSets.lastOrNull { it.isWarmup == isWarmup }
                                 val newSet = if (exercise.cardioFixedDimension != null) {
                                     // New-style cardio: only copy the variable dimension
                                     when (exercise.cardioFixedDimension) {
                                         CardioFixedDimension.DISTANCE -> ExerciseSet(
-                                            sessionId = sessionId!!,
+                                            sessionId = id,
                                             exerciseId = exercise.id,
-                                            setNumber = currentSets.size + 1,
+                                            setNumber = (currentSets.maxOfOrNull { it.setNumber } ?: 0) + 1,
                                             durationSec = lastSet?.durationSec,
                                             status = SetStatus.PENDING
                                         )
                                         CardioFixedDimension.TIME -> ExerciseSet(
-                                            sessionId = sessionId!!,
+                                            sessionId = id,
                                             exerciseId = exercise.id,
-                                            setNumber = currentSets.size + 1,
+                                            setNumber = (currentSets.maxOfOrNull { it.setNumber } ?: 0) + 1,
                                             distanceM = lastSet?.distanceM,
                                             status = SetStatus.PENDING
                                         )
@@ -414,9 +513,9 @@ fun ActiveWorkoutScreen(
                                 } else {
                                     // Weight or legacy cardio
                                     ExerciseSet(
-                                        sessionId = sessionId!!,
+                                        sessionId = id,
                                         exerciseId = exercise.id,
-                                        setNumber = currentSets.size + 1,
+                                        setNumber = (currentSets.maxOfOrNull { it.setNumber } ?: 0) + 1,
                                         isWarmup = isWarmup,
                                         weightKg = lastSet?.weightKg,
                                         repsCompleted = lastSet?.repsCompleted,
@@ -427,7 +526,6 @@ fun ActiveWorkoutScreen(
                                 }
                                 val insertedId = sessionDao.insertSet(newSet)
                                 workoutState.addSet(exercise.id, newSet.copy(id = insertedId))
-                                sessionId?.let { ActiveWorkoutStore.load(sessionDao, exerciseDao, it) }
                             }
                         }
                     )

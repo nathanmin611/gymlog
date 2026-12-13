@@ -128,7 +128,7 @@ class ActiveWorkoutStoreTest {
             countInExercise = 4,
         )
         assertEquals("Bench Press", ctx.exerciseName)
-        assertEquals("60kg x 5", ctx.targetText)
+        assertEquals("132.2774 lb x 5", ctx.targetText)
         assertEquals("Set 2 of 4", ctx.setLabel)
     }
 
@@ -152,7 +152,7 @@ class ActiveWorkoutStoreTest {
         assertEquals(1, snap.currentIndex)
         assertEquals(2L, snap.currentSet?.id)
         assertEquals("Squat", snap.watchContext()?.exerciseName)
-        assertEquals("40kg x 8", snap.watchContext()?.targetText)
+        assertEquals("88.1849 lb x 8", snap.watchContext()?.targetText)
         assertEquals("Set 2 of 2", snap.watchContext()?.setLabel)
     }
 

@@ -75,6 +75,8 @@ data class SessionDto(
     val status: SessionStatus,
     val startedAt: String,
     val completedAt: String? = null,
+    val exerciseOrder: String = "",
+    val skippedExercises: String = "",
 )
 
 @Serializable
@@ -88,6 +90,7 @@ data class SetDto(
     val distanceM: Int? = null,
     val durationSec: Int? = null,
     val status: SetStatus,
+    val isWarmup: Boolean = false,
 )
 
 fun BackupData.toFile(exportedAt: Instant, appVersion: String) = BackupFile(
@@ -105,10 +108,10 @@ fun BackupData.toFile(exportedAt: Instant, appVersion: String) = BackupFile(
         )
     },
     sessions = sessions.map {
-        SessionDto(it.id, it.workoutId, it.date.toString(), it.status, it.startedAt.toString(), it.completedAt?.toString())
+        SessionDto(it.id, it.workoutId, it.date.toString(), it.status, it.startedAt.toString(), it.completedAt?.toString(), it.exerciseOrder, it.skippedExercises)
     },
     sets = sets.map {
-        SetDto(it.id, it.sessionId, it.exerciseId, it.setNumber, it.weightKg, it.repsCompleted, it.distanceM, it.durationSec, it.status)
+        SetDto(it.id, it.sessionId, it.exerciseId, it.setNumber, it.weightKg, it.repsCompleted, it.distanceM, it.durationSec, it.status, it.isWarmup)
     },
 )
 
@@ -128,9 +131,10 @@ fun BackupFile.toData() = BackupData(
         WorkoutSession(
             it.id, it.workoutId, LocalDate.parse(it.date), it.status,
             Instant.parse(it.startedAt), it.completedAt?.let(Instant::parse),
+            it.exerciseOrder, it.skippedExercises,
         )
     },
     sets = sets.map {
-        ExerciseSet(it.id, it.sessionId, it.exerciseId, it.setNumber, it.weightKg, it.repsCompleted, it.distanceM, it.durationSec, it.status)
+        ExerciseSet(it.id, it.sessionId, it.exerciseId, it.setNumber, it.weightKg, it.repsCompleted, it.distanceM, it.durationSec, it.status, it.isWarmup)
     },
 )

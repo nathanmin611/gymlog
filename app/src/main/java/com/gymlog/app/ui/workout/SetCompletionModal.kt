@@ -1,5 +1,6 @@
 package com.gymlog.app.ui.workout
 
+import com.gymlog.app.ui.common.LocalWeightDisplay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,8 +37,9 @@ fun SetCompletionModal(
     onComplete: (ExerciseSet) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var weightText by rememberSaveable(info.set.id) {
-        mutableStateOf(info.set.weightKg?.toString().orEmpty())
+    val unit = LocalWeightDisplay.current.unit
+    var weightText by rememberSaveable(info.set.id, unit) {
+        mutableStateOf(info.set.weightKg?.let(unit::input).orEmpty())
     }
     var repsText by rememberSaveable(info.set.id) {
         mutableStateOf(info.set.repsCompleted?.toString().orEmpty())
@@ -46,8 +48,7 @@ fun SetCompletionModal(
         mutableStateOf(info.set.status.takeUnless { it == SetStatus.PENDING } ?: SetStatus.EASY)
     }
 
-    val weight = weightText.trim().replace(',', '.').toDoubleOrNull()
-        ?.takeIf { it.isFinite() && it >= 0 }
+    val weight = unit.parse(weightText)
     val reps = repsText.trim().toIntOrNull()?.takeIf { it >= 0 }
     val setType = if (info.set.isWarmup) "Warm-up set" else "Working set"
 
@@ -63,7 +64,7 @@ fun SetCompletionModal(
                 OutlinedTextField(
                     value = weightText,
                     onValueChange = { weightText = it },
-                    label = { Text("Weight (kg)") },
+                    label = { Text("Weight (${unit.label})") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     isError = weightText.isNotBlank() && weight == null,
@@ -96,7 +97,8 @@ fun SetCompletionModal(
                 enabled = weight != null && reps != null &&
                     (reps > 0 || status == SetStatus.PARTIAL),
                 onClick = {
-                    onComplete(info.set.copy(weightKg = weight, repsCompleted = reps, status = status))
+                    val savedWeight = info.set.weightKg?.takeIf { unit.input(it) == weightText } ?: weight
+                    onComplete(info.set.copy(weightKg = savedWeight, repsCompleted = reps, status = status))
                 }
             ) {
                 Text("Save set")

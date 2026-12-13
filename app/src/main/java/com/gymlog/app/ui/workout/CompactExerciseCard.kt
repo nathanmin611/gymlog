@@ -1,5 +1,10 @@
 package com.gymlog.app.ui.workout
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.CardDefaults
+import com.gymlog.app.ui.common.LocalWeightDisplay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -57,17 +62,29 @@ fun CompactExerciseCard(
     onSetTapped: (Int, ExerciseSet) -> Unit,
     onWeightChangedForAll: (Double) -> Unit,
     onSetUpdated: (Int, ExerciseSet) -> Unit,
-    onAddSet: (isWarmup: Boolean) -> Unit
+    onAddSet: (isWarmup: Boolean) -> Unit,
+    onRemoveLatest: (isWarmup: Boolean) -> Unit,
+    skipped: Boolean,
+    onToggleSkip: () -> Unit,
+    onMoveUp: (() -> Unit)?,
+    onMoveDown: (() -> Unit)?
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            if (exercise.type == ExerciseType.WEIGHT) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            if (skipped) {
+                Text(exercise.displayName(), style = MaterialTheme.typography.titleMedium)
+                Text("Skipped", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else if (exercise.type == ExerciseType.WEIGHT) {
                 WeightExerciseContent(
                     exercise = exercise,
                     sets = sets,
                     onSetTapped = onSetTapped,
                     onWeightChangedForAll = onWeightChangedForAll,
-                    onAddSet = onAddSet
+                    onAddSet = onAddSet,
+                    onRemoveLatest = onRemoveLatest
                 )
             } else if (exercise.cardioFixedDimension != null) {
                 NewCardioExerciseContent(
@@ -85,6 +102,23 @@ fun CompactExerciseCard(
                     onAddSet = { onAddSet(false) }
                 )
             }
+            if (!skipped && exercise.type != ExerciseType.WEIGHT) {
+                TextButton(onClick = { onRemoveLatest(false) }, enabled = sets.size > 1) {
+                    Text("Delete latest set")
+                }
+            }
+            HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { onMoveUp?.invoke() }, enabled = onMoveUp != null) {
+                    Text("Move up")
+                }
+                TextButton(onClick = { onMoveDown?.invoke() }, enabled = onMoveDown != null) {
+                    Text("Move down")
+                }
+                TextButton(onClick = onToggleSkip) {
+                    Text(if (skipped) "Undo skip" else "Skip exercise")
+                }
+            }
         }
     }
 }
@@ -96,17 +130,13 @@ private fun WeightExerciseContent(
     sets: List<ExerciseSet>,
     onSetTapped: (Int, ExerciseSet) -> Unit,
     onWeightChangedForAll: (Double) -> Unit,
-    onAddSet: (isWarmup: Boolean) -> Unit
+    onAddSet: (isWarmup: Boolean) -> Unit,
+    onRemoveLatest: (isWarmup: Boolean) -> Unit
 ) {
+    val unit = LocalWeightDisplay.current.unit
     val workingSets = sets.withIndex().filter { !it.value.isWarmup }
     val warmupSets = sets.withIndex().filter { it.value.isWarmup }
-    val currentWeight = workingSets.firstOrNull()?.value?.weightKg ?: 0.0
-    val targetReps = workingSets.firstOrNull()?.value?.repsCompleted ?: 0
-    val displayWeight = if (currentWeight == currentWeight.toLong().toDouble()) {
-        currentWeight.toLong().toString()
-    } else {
-        currentWeight.toString()
-    }
+    val increment = exercise.weightIncrementKg
 
     // Row 1: exercise name + summary
     Row(
@@ -120,7 +150,7 @@ private fun WeightExerciseContent(
             fontWeight = FontWeight.Bold
         )
         Text(
-            "${workingSets.size}x$targetReps ${displayWeight}kg",
+            "${workingSets.size} working",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -135,27 +165,23 @@ private fun WeightExerciseContent(
         modifier = Modifier.fillMaxWidth()
     ) {
         IconButton(
-            onClick = {
-                val newWeight = (currentWeight - exercise.weightIncrementKg).coerceAtLeast(0.0)
-                onWeightChangedForAll(newWeight)
-            },
+            onClick = { onWeightChangedForAll(-increment) },
+            enabled = workingSets.isNotEmpty(),
             modifier = Modifier.size(36.dp)
         ) {
-            Icon(Icons.Default.Remove, contentDescription = "Decrease weight", modifier = Modifier.size(20.dp))
+            Icon(Icons.Default.Remove, contentDescription = "Decrease all working weights", modifier = Modifier.size(20.dp))
         }
         Text(
-            "${displayWeight}kg",
+            "Working weights · ${unit.display(increment)} step",
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.Bold
         )
         IconButton(
-            onClick = {
-                val newWeight = currentWeight + exercise.weightIncrementKg
-                onWeightChangedForAll(newWeight)
-            },
+            onClick = { onWeightChangedForAll(increment) },
+            enabled = workingSets.isNotEmpty(),
             modifier = Modifier.size(36.dp)
         ) {
-            Icon(Icons.Default.Add, contentDescription = "Increase weight", modifier = Modifier.size(20.dp))
+            Icon(Icons.Default.Add, contentDescription = "Increase all working weights", modifier = Modifier.size(20.dp))
         }
     }
 
@@ -175,8 +201,11 @@ private fun WeightExerciseContent(
             )
         }
     }
-    TextButton(onClick = { onAddSet(true) }) {
-        Text("Add warm-up")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { onAddSet(true) }) { Text("Add warm-up") }
+        TextButton(onClick = { onRemoveLatest(true) }, enabled = warmupSets.isNotEmpty() && sets.size > 1) {
+            Text("Delete latest")
+        }
     }
 
     Text("Working sets", style = MaterialTheme.typography.titleSmall)
@@ -193,8 +222,11 @@ private fun WeightExerciseContent(
             )
         }
     }
-    TextButton(onClick = { onAddSet(false) }) {
-        Text("Add working set")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { onAddSet(false) }) { Text("Add working set") }
+        TextButton(onClick = { onRemoveLatest(false) }, enabled = workingSets.isNotEmpty() && sets.size > 1) {
+            Text("Delete latest")
+        }
     }
 }
 

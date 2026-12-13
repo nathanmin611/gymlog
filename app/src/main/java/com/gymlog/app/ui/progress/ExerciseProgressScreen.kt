@@ -1,5 +1,6 @@
 package com.gymlog.app.ui.progress
 
+import com.gymlog.app.ui.common.LocalWeightDisplay
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +47,7 @@ import java.time.format.DateTimeFormatter
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExerciseProgressScreen(exerciseId: Long, onNavigateBack: () -> Unit) {
+    val unit = LocalWeightDisplay.current.unit
     val context = LocalContext.current
     val db = remember { GymLogDatabase.getDatabase(context) }
     val sessionDao = db.workoutSessionDao()
@@ -58,14 +60,14 @@ fun ExerciseProgressScreen(exerciseId: Long, onNavigateBack: () -> Unit) {
     var distanceProgress by remember { mutableStateOf<List<DistanceProgressEntry>>(emptyList()) }
     val modelProducer = remember { CartesianChartModelProducer() }
 
-    LaunchedEffect(exerciseId) {
+    LaunchedEffect(exerciseId, unit) {
         exercise = exerciseDao.getById(exerciseId)
         exercise?.let { ex ->
             if (ex.type == ExerciseType.WEIGHT) {
                 weightProgress = sessionDao.getWeightProgressForExercise(exerciseId)
                 if (weightProgress.isNotEmpty()) {
                     modelProducer.runTransaction {
-                        lineSeries { series(weightProgress.map { it.maxWeight }) }
+                        lineSeries { series(weightProgress.map { unit.fromKg(it.maxWeight) }) }
                     }
                 }
             } else if (ex.cardioFixedDimension == CardioFixedDimension.DISTANCE) {
@@ -132,6 +134,10 @@ fun ExerciseProgressScreen(exerciseId: Long, onNavigateBack: () -> Unit) {
                 return@Scaffold
             }
 
+            if (ex.type == ExerciseType.WEIGHT) {
+                Text("Weight (${unit.label})", style = MaterialTheme.typography.labelMedium)
+            }
+
             CartesianChartHost(
                 rememberCartesianChart(rememberLineCartesianLayer()),
                 modelProducer,
@@ -153,11 +159,11 @@ fun ExerciseProgressScreen(exerciseId: Long, onNavigateBack: () -> Unit) {
                         style = MaterialTheme.typography.bodyLarge
                     )
                     Text(
-                        "Last: ${latest.maxWeight} kg (${latest.date.format(dateFormatter)})",
+                        "Last: ${unit.display(latest.maxWeight)} (${latest.date.format(dateFormatter)})",
                         style = MaterialTheme.typography.bodyLarge
                     )
                     Text(
-                        "Personal Best: ${best.maxWeight} kg (${best.date.format(dateFormatter)})",
+                        "Personal Best: ${unit.display(best.maxWeight)} (${best.date.format(dateFormatter)})",
                         style = MaterialTheme.typography.bodyLarge
                     )
                 }

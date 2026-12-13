@@ -30,12 +30,24 @@ interface WorkoutSessionDao {
     @Query("DELETE FROM workout_sessions WHERE id = :id")
     suspend fun deleteById(id: Long)
 
-    // Exercises in the order the session was created with (sets are inserted in workout order,
-    // so each exercise's lowest set id is its position), then by set number within each.
+    @Query("UPDATE workout_sessions SET exerciseOrder = :order WHERE id = :sessionId")
+    suspend fun updateExerciseOrder(sessionId: Long, order: String)
+
+    @Query("UPDATE workout_sessions SET skippedExercises = :skipped WHERE id = :sessionId")
+    suspend fun updateSkippedExercises(sessionId: Long, skipped: String)
+
+    // Older sessions without a saved order fall back to the original insertion order.
     @Query("""
         SELECT es.* FROM exercise_sets es
         WHERE es.sessionId = :sessionId
-        ORDER BY (
+        ORDER BY NULLIF(INSTR(
+            (SELECT exerciseOrder FROM workout_sessions WHERE id = :sessionId),
+            ',' || es.exerciseId || ','
+        ), 0) IS NULL,
+        INSTR(
+            (SELECT exerciseOrder FROM workout_sessions WHERE id = :sessionId),
+            ',' || es.exerciseId || ','
+        ), (
             SELECT MIN(f.id) FROM exercise_sets f
             WHERE f.sessionId = es.sessionId AND f.exerciseId = es.exerciseId
         ), es.setNumber
@@ -60,7 +72,7 @@ interface WorkoutSessionDao {
     @Query("""
         SELECT es.* FROM exercise_sets es
         INNER JOIN workout_sessions ws ON es.sessionId = ws.id
-        WHERE es.exerciseId = :exerciseId AND es.status != 'PENDING'
+        WHERE es.exerciseId = :exerciseId AND es.status != 'PENDING' AND es.isWarmup = 0
         ORDER BY ws.date DESC, ws.id DESC, es.setNumber ASC
         LIMIT 1
     """)
@@ -69,7 +81,7 @@ interface WorkoutSessionDao {
     @Query("""
         SELECT ws.* FROM workout_sessions ws
         INNER JOIN exercise_sets es ON es.sessionId = ws.id
-        WHERE es.exerciseId = :exerciseId AND es.status != 'PENDING'
+        WHERE es.exerciseId = :exerciseId AND es.status != 'PENDING' AND es.isWarmup = 0
         ORDER BY ws.date DESC, ws.id DESC
         LIMIT 1
     """)
@@ -79,7 +91,7 @@ interface WorkoutSessionDao {
         SELECT MAX(es.weightKg) as maxWeight, ws.date
         FROM exercise_sets es
         INNER JOIN workout_sessions ws ON es.sessionId = ws.id
-        WHERE es.exerciseId = :exerciseId AND es.status IN ('EASY', 'HARD') AND es.weightKg IS NOT NULL
+        WHERE es.exerciseId = :exerciseId AND es.status IN ('EASY', 'HARD') AND es.isWarmup = 0 AND es.weightKg IS NOT NULL
         GROUP BY ws.date
         ORDER BY ws.date ASC
     """)

@@ -1,5 +1,6 @@
 package com.gymlog.app.ui.workout
 
+import com.gymlog.app.ui.common.WeightUnit
 import com.gymlog.app.data.ExerciseDao
 import com.gymlog.app.data.ExerciseSet
 import com.gymlog.app.data.SetStatus
@@ -34,19 +35,15 @@ fun nextPendingExerciseId(sets: List<ExerciseSet>, currentExerciseId: Long?): Lo
 fun completeSet(set: ExerciseSet, status: SetStatus): ExerciseSet =
     set.copy(status = status)
 
-private fun formatWeight(kg: Double?): String {
-    if (kg == null) return ""
-    return if (kg == kg.toLong().toDouble()) kg.toLong().toString() else kg.toString()
-}
-
 fun watchContextFor(
     exerciseName: String,
     set: ExerciseSet,
     positionInExercise: Int,
     countInExercise: Int,
+    unit: WeightUnit = WeightUnit.POUNDS,
 ): WatchContext {
-    val w = formatWeight(set.weightKg)
-    val target = if (w.isEmpty()) "${set.repsCompleted ?: 0} reps" else "${w}kg x ${set.repsCompleted ?: 0}"
+    val w = set.weightKg?.let(unit::display)
+    val target = if (w == null) "${set.repsCompleted ?: 0} reps" else "$w x ${set.repsCompleted ?: 0}"
     return WatchContext(
         exerciseName = exerciseName,
         targetText = target,
@@ -62,18 +59,26 @@ data class ActiveWorkoutSnapshot(
     // set is its first pending set, falling back to the first pending set overall once it's done.
     val selectedExerciseId: Long? = null,
 ) {
+    private val skippedIds = session.skippedExerciseIds
+
+    val eligibleSets: List<ExerciseSet>
+        get() = orderedSets.filterNot { it.exerciseId in skippedIds }
+
     val currentIndex: Int
-        get() = orderedSets.indexOfFirst { it.exerciseId == selectedExerciseId && it.status == SetStatus.PENDING }
-            .takeIf { it >= 0 } ?: firstPendingIndex(orderedSets)
+        get() = orderedSets.indexOfFirst {
+            it.exerciseId == selectedExerciseId && it.exerciseId !in skippedIds && it.status == SetStatus.PENDING
+        }.takeIf { it >= 0 } ?: orderedSets.indexOfFirst {
+            it.exerciseId !in skippedIds && it.status == SetStatus.PENDING
+        }
     val currentSet: ExerciseSet? get() = orderedSets.getOrNull(currentIndex)
 
-    fun watchContext(): WatchContext? {
+    fun watchContext(unit: WeightUnit = WeightUnit.POUNDS): WatchContext? {
         val idx = currentIndex
         if (idx < 0) return null
         val set = orderedSets[idx]
         val forExercise = orderedSets.filter { it.exerciseId == set.exerciseId }
         val position = forExercise.indexOfFirst { it.id == set.id } + 1
-        return watchContextFor(exerciseNames[set.exerciseId] ?: "", set, position, forExercise.size)
+        return watchContextFor(exerciseNames[set.exerciseId] ?: "", set, position, forExercise.size, unit)
     }
 }
 
@@ -100,7 +105,7 @@ object ActiveWorkoutStore {
     /** Moves the watch to the next unfinished exercise (e.g. the machine is taken). */
     fun selectNextExercise() {
         val snap = _state.value ?: return
-        val next = nextPendingExerciseId(snap.orderedSets, snap.currentSet?.exerciseId) ?: return
+        val next = nextPendingExerciseId(snap.eligibleSets, snap.currentSet?.exerciseId) ?: return
         _state.value = snap.copy(selectedExerciseId = next)
     }
 

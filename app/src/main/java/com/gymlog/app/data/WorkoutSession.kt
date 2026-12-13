@@ -1,5 +1,6 @@
 package com.gymlog.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -25,5 +26,13 @@ data class WorkoutSession(
     val date: LocalDate,
     val status: SessionStatus,
     val startedAt: Instant,
-    val completedAt: Instant? = null
-)
+    val completedAt: Instant? = null,
+    @ColumnInfo(defaultValue = "''") val exerciseOrder: String = "",
+    @ColumnInfo(defaultValue = "''") val skippedExercises: String = ""
+) {
+    val skippedExerciseIds: Set<Long>
+        get() = skippedExercises.split(',').mapNotNull(String::toLongOrNull).toSet()
+}
+
+fun Iterable<Long>.encodeExerciseIds(): String =
+    joinToString(separator = ",", prefix = ",", postfix = ",")

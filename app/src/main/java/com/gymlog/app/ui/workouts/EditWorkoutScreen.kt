@@ -1,5 +1,6 @@
 package com.gymlog.app.ui.workouts
 
+import com.gymlog.app.ui.common.LocalWeightDisplay
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -264,6 +265,10 @@ private fun ExerciseEntryCard(
     onUpdate: (WorkoutExerciseEntry) -> Unit,
     onRemove: () -> Unit
 ) {
+    val unit = LocalWeightDisplay.current.unit
+    var weightText by remember(entry.exerciseId, unit) {
+        mutableStateOf(entry.targetWeightKg?.let(unit::input).orEmpty())
+    }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(
@@ -302,11 +307,12 @@ private fun ExerciseEntryCard(
                         singleLine = true
                     )
                     OutlinedTextField(
-                        value = entry.targetWeightKg?.let {
-                            if (it == it.toLong().toDouble()) it.toLong().toString() else it.toString()
-                        } ?: "",
-                        onValueChange = { onUpdate(entry.copy(targetWeightKg = it.toDoubleOrNull())) },
-                        label = { Text("kg") },
+                        value = weightText,
+                        onValueChange = {
+                            weightText = it
+                            onUpdate(entry.copy(targetWeightKg = unit.parse(it)))
+                        },
+                        label = { Text(unit.label) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f),
                         singleLine = true
