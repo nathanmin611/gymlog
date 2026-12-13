@@ -17,7 +17,7 @@ import com.gymlog.app.data.backup.BackupDao
         WorkoutSession::class,
         ExerciseSet::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -52,6 +52,14 @@ abstract class GymLogDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE exercise_sets ADD COLUMN isWarmup INTEGER NOT NULL DEFAULT 0"
+                )
+            }
+        }
+
         private val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 // Rename tables
@@ -78,7 +86,7 @@ abstract class GymLogDatabase : RoomDatabase() {
                     context.applicationContext,
                     GymLogDatabase::class.java,
                     "gymlog_database"
-                ).addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).fallbackToDestructiveMigration(dropAllTables = true).build()
+                ).addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).fallbackToDestructiveMigration(dropAllTables = true).build()
                 INSTANCE = instance
                 instance
             }

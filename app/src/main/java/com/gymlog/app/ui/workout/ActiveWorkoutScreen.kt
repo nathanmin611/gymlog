@@ -369,8 +369,12 @@ fun ActiveWorkoutScreen(
                         onWeightChangedForAll = { newWeight ->
                             val currentSets = workoutState.getExerciseSets(exercise.id) ?: return@CompactExerciseCard
                             scope.launch {
-                                ActiveWorkoutStore.applyWeightToSets(sessionDao, currentSets, newWeight)
-                                    .forEachIndexed { index, updated -> workoutState.updateSet(exercise.id, index, updated) }
+                                val workingIndices = currentSets.indices.filter { !currentSets[it].isWarmup }
+                                val workingSets = workingIndices.map { currentSets[it] }
+                                ActiveWorkoutStore.applyWeightToSets(sessionDao, workingSets, newWeight)
+                                    .forEachIndexed { index, updated ->
+                                        workoutState.updateSet(exercise.id, workingIndices[index], updated)
+                                    }
                                 pushWatchContext()
                             }
                         },
@@ -385,10 +389,10 @@ fun ActiveWorkoutScreen(
                                 pushWatchContext()
                             }
                         },
-                        onAddSet = {
+                        onAddSet = { isWarmup ->
                             scope.launch {
                                 val currentSets = workoutState.getExerciseSetsCopy(exercise.id)
-                                val lastSet = currentSets.lastOrNull()
+                                val lastSet = currentSets.lastOrNull { it.isWarmup == isWarmup }
                                 val newSet = if (exercise.cardioFixedDimension != null) {
                                     // New-style cardio: only copy the variable dimension
                                     when (exercise.cardioFixedDimension) {
@@ -413,6 +417,7 @@ fun ActiveWorkoutScreen(
                                         sessionId = sessionId!!,
                                         exerciseId = exercise.id,
                                         setNumber = currentSets.size + 1,
+                                        isWarmup = isWarmup,
                                         weightKg = lastSet?.weightKg,
                                         repsCompleted = lastSet?.repsCompleted,
                                         distanceM = lastSet?.distanceM,

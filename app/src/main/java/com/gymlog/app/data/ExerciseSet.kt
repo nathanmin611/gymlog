@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import androidx.room.ColumnInfo
 
 @Entity(
     tableName = "exercise_sets",
@@ -32,5 +33,7 @@ data class ExerciseSet(
     val repsCompleted: Int? = null,
     val distanceM: Int? = null,
     val durationSec: Int? = null,
-    val status: SetStatus = SetStatus.PENDING
+    val status: SetStatus = SetStatus.PENDING,
+    @ColumnInfo(defaultValue = "0")
+    val isWarmup: Boolean = false
 )

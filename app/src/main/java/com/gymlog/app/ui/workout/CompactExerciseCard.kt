@@ -57,7 +57,7 @@ fun CompactExerciseCard(
     onSetTapped: (Int, ExerciseSet) -> Unit,
     onWeightChangedForAll: (Double) -> Unit,
     onSetUpdated: (Int, ExerciseSet) -> Unit,
-    onAddSet: () -> Unit
+    onAddSet: (isWarmup: Boolean) -> Unit
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp)) {
@@ -75,14 +75,14 @@ fun CompactExerciseCard(
                     sets = sets,
                     fixedDimension = exercise.cardioFixedDimension,
                     onSetUpdated = onSetUpdated,
-                    onAddSet = onAddSet
+                    onAddSet = { onAddSet(false) }
                 )
             } else {
                 LegacyCardioExerciseContent(
                     exercise = exercise,
                     sets = sets,
                     onSetUpdated = onSetUpdated,
-                    onAddSet = onAddSet
+                    onAddSet = { onAddSet(false) }
                 )
             }
         }
@@ -96,10 +96,12 @@ private fun WeightExerciseContent(
     sets: List<ExerciseSet>,
     onSetTapped: (Int, ExerciseSet) -> Unit,
     onWeightChangedForAll: (Double) -> Unit,
-    onAddSet: () -> Unit
+    onAddSet: (isWarmup: Boolean) -> Unit
 ) {
-    val currentWeight = sets.firstOrNull()?.weightKg ?: 0.0
-    val targetReps = sets.firstOrNull()?.repsCompleted ?: 0
+    val workingSets = sets.withIndex().filter { !it.value.isWarmup }
+    val warmupSets = sets.withIndex().filter { it.value.isWarmup }
+    val currentWeight = workingSets.firstOrNull()?.value?.weightKg ?: 0.0
+    val targetReps = workingSets.firstOrNull()?.value?.repsCompleted ?: 0
     val displayWeight = if (currentWeight == currentWeight.toLong().toDouble()) {
         currentWeight.toLong().toString()
     } else {
@@ -118,7 +120,7 @@ private fun WeightExerciseContent(
             fontWeight = FontWeight.Bold
         )
         Text(
-            "${sets.size}x$targetReps ${displayWeight}kg",
+            "${workingSets.size}x$targetReps ${displayWeight}kg",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -159,31 +161,40 @@ private fun WeightExerciseContent(
 
     Spacer(modifier = Modifier.height(8.dp))
 
-    // Row 3: set circles + add set
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    Text("Warm-up", style = MaterialTheme.typography.titleSmall)
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth()
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.weight(1f)
-        ) {
-            sets.forEachIndexed { index, set ->
-                SetCircleIndicator(
-                    setNumber = index + 1,
-                    status = set.status,
-                    repsCompleted = set.repsCompleted,
-                    onClick = { onSetTapped(index, set) }
-                )
-            }
+        warmupSets.forEachIndexed { number, (index, set) ->
+            SetCircleIndicator(
+                setNumber = number + 1,
+                status = set.status,
+                repsCompleted = set.repsCompleted,
+                onClick = { onSetTapped(index, set) }
+            )
         }
-        TextButton(onClick = onAddSet) {
-            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(4.dp))
-            Text("Add Set")
+    }
+    TextButton(onClick = { onAddSet(true) }) {
+        Text("Add warm-up")
+    }
+
+    Text("Working sets", style = MaterialTheme.typography.titleSmall)
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        workingSets.forEachIndexed { number, (index, set) ->
+            SetCircleIndicator(
+                setNumber = number + 1,
+                status = set.status,
+                repsCompleted = set.repsCompleted,
+                onClick = { onSetTapped(index, set) }
+            )
         }
+    }
+    TextButton(onClick = { onAddSet(false) }) {
+        Text("Add working set")
     }
 }
 
